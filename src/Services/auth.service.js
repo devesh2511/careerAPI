@@ -14,10 +14,9 @@
 // leave a join request, and have no access until an admin approves it.
 //
 // An institute whose pilot is live (020_pilot_mode.sql) takes students who
-// aren't on its list too, with access straight away: the same steps put
-// them on the list tagged via_pilot, without a subscription, up to a seat
-// limit per class. When the pilot ends or that class is full, an institute
-// with accepts_requests falls back to join requests. A pilot sign-up never
+// aren't on its list too, but as join requests: an admin approves each one,
+// and approving takes a pilot seat (see approveRequest), up to a seat limit
+// per class. A pilot sign-up never
 // touches other lists: no claiming rows elsewhere, and a school's pilot
 // turns away anyone already on another school's list, so a pilot can't take
 // someone off a paying school's list.
@@ -80,7 +79,9 @@ async function offList(institute, { cls, studentId = null, person, onField = fal
           await studentList.onOtherSchool({ instituteId: institute.id, studentId, ...person }, db)) {
         throw alreadyAtSchool();
       }
-      return 'pilot';
+      // A pilot sign-up waits for an admin's approval like any other request;
+      // approving it is what takes the seat.
+      return 'request';
     }
     if (!institute.accepts_requests) throw pilotFull(cls, onField);
   }
@@ -112,10 +113,9 @@ export async function checkEntry(req) {
       return { status: 'existing_account', username: account.username, needs_approval: false, pilot: false };
     }
     if (account && account.is_deleted) throw accountDisabled();
-    const route = await offList(institute, { cls: account ? account.class : null, studentId: account && account.id, person }, db);
+    await offList(institute, { cls: account ? account.class : null, studentId: account && account.id, person }, db);
     // Anyone with an open institute's ID gets this far with just a name and
     // phone, so don't tell them the account's username.
-    if (route === 'pilot') return { status: account ? 'existing_account' : 'new', needs_approval: false, pilot: true };
     if (!account) return { status: 'new', needs_approval: true, pilot: false };
     if (await joinRequests.exists(institute.id, account.id, db)) throw requestPending();
     return { status: 'existing_account', needs_approval: true, pilot: false };
@@ -158,8 +158,6 @@ export async function register(req, userAgent) {
     }
     if (route === 'request') {
       await joinRequests.insert(institute.id, student.id, db);
-    } else if (route === 'pilot') {
-      await studentList.addPilot({ instituteId: institute.id, ...person, studentId: student.id, pilotClass: req.details.class }, db);
     } else if (!(await studentList.claim({ instituteId: institute.id, name: entry.name, phoneNo: entry.phone_no, studentId: student.id }, db))) {
       throw alreadyRegistered();
     }
@@ -195,12 +193,8 @@ export async function link(req, userAgent) {
     const { institute, entry } = await findEntry(req, db);
     if (!entry) {
       const person = { name: account.name, phoneNo: account.phone_no };
-      const route = await offList(institute, { cls: account.class, studentId: account.id, person }, db);
-      if (route === 'pilot') {
-        await studentList.addPilot({ instituteId: institute.id, ...person, studentId: account.id, pilotClass: account.class }, db);
-        await joinRequests.removeFor(institute.id, account.id, db);
-        await students.refreshInstitutes([account.id], db);
-      } else if (!(await joinRequests.insert(institute.id, account.id, db))) {
+      await offList(institute, { cls: account.class, studentId: account.id, person }, db);
+      if (!(await joinRequests.insert(institute.id, account.id, db))) {
         throw requestPending();
       }
       await students.touchLastLogin(account.id, db);

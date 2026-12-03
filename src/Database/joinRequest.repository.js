@@ -33,7 +33,7 @@ export async function listForInstitute(instituteId, db = defaultDb) {
 // this institute's (or was already handled).
 export async function findForUpdate(instituteId, requestId, db = defaultDb) {
   const { rows } = await db.query(
-    `SELECT r.id, r.metadata_id, m.name, m.phone_no, m.username
+    `SELECT r.id, r.metadata_id, m.name, m.phone_no, m.username, m.class
        FROM join_requests r JOIN user_metadata m ON m.id = r.metadata_id
       WHERE r.id = $1 AND r.institute_id = $2
       FOR UPDATE OF r`,

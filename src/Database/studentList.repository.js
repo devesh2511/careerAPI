@@ -62,7 +62,10 @@ export async function pilotWithoutSubscription(instituteId, db = defaultDb) {
 export async function addPilot({ instituteId, name, phoneNo, studentId, pilotClass }, db = defaultDb) {
   await db.query(
     `INSERT INTO "user" (institute_id, name, phone_no, status, metadata_id, registered_at, via_pilot, pilot_class)
-     VALUES ($1, $2, $3, 'registered', $4, now(), true, $5)`,
+     VALUES ($1, $2, $3, 'registered', $4, now(), true, $5)
+     ON CONFLICT (institute_id, phone_no, lower(name)) DO UPDATE
+       SET metadata_id = EXCLUDED.metadata_id, status = 'registered',
+           registered_at = coalesce("user".registered_at, now())`,
     [instituteId, name, phoneNo, studentId, pilotClass]);
 }
 

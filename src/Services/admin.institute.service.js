@@ -302,7 +302,31 @@ export async function approveRequest(instituteId, requestId, adminId) {
   return withTransaction(async db => {
     const r = await joinRequests.findForUpdate(instituteId, requestId, db);
     if (!r) throw ApiError.notFound('request');
+    // A live pilot: approving takes a pilot seat for their class, no
+    // subscription needed (the institute hasn't paid yet).
+    if (institute.pilot_live) {
+      const used = await studentList.pilotSeatsUsed(instituteId, db);
+      if (institute[`pilot_seats_class${r.class}`] - used[r.class] > 0) {
+        await studentList.addPilot({
+          instituteId, name: r.name, phoneNo: r.phone_no, studentId: r.metadata_id, pilotClass: r.class,
+        }, db);
+        await joinRequests.remove(r.id, db);
+        const moved = await keepOneSchool(r.metadata_id, instituteId, { adminId, via: 'join_request' }, db);
+        await refreshInstitutes([r.metadata_id], db);
+        return {
+          student: { id: r.metadata_id, username: r.username, has_access: (await accessFor(r.metadata_id, db)).has_access },
+          subscription: null,
+          pilot: true,
+          over_headcount: false,
+          moved_from: moved.filter(x => x.metadata_id)
+            .map(x => ({ id: x.institute_id, name: x.institute_name, institute_code: x.institute_code })),
+        };
+      }
+    }
     const sub = await subscriptions.findCurrent(instituteId, db);
+    if (!sub && institute.pilot_live) {
+      throw new ApiError(409, 'pilot_full', `This institute's pilot has no free seat for class ${r.class}. Raise its seats, or reject the request.`);
+    }
     if (!sub) {
       throw new ApiError(409, 'no_current_subscription',
         "This institute has no subscription covering today, so approving wouldn't activate the account. " +
