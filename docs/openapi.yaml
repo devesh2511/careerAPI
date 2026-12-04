@@ -1713,6 +1713,7 @@ paths:
                   - $ref: '#/components/schemas/AdminStudent'
                   - type: object
                     properties:
+                      has_report: { type: boolean, description: 'Has a quiz run, so `GET /admin/students/{id}/report/pdf` has a report to give' }
                       institutes:
                         type: array
                         items:
@@ -1752,6 +1753,27 @@ paths:
         '200': { $ref: '#/components/responses/Ok' }
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/students/{id}/report/pdf:
+    parameters:
+      - $ref: '#/components/parameters/StudentId'
+    get:
+      tags: [Admin · Students]
+      summary: The student's career report as a PDF
+      description: |
+        The same PDF as in the institution reports zip, drawn from the newest quiz run,
+        named Crackeer-Career-Report-<username>-<IST date>.pdf. Works whether or not the
+        student is on an institute's list, and for deactivated students.
+      security: [{ adminSession: [] }]
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: 'Unknown or deleted student, or no quiz run', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: '`report_failed`: the PDF couldn''t be made (render failed or took over 20 s); try again', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /admin/students/{id}/restore:
     parameters:

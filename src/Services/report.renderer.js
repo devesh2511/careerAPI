@@ -13,7 +13,7 @@ import { ApiError } from '../DTO/ApiError.js';
 
 const DEFAULT_CAREERAI_URL = 'https://career-ai-six-plum.vercel.app';
 const RENDER_TIMEOUT_MS = 20_000;
-// How long closing a page's context (or a browser) may take before we give up on it.
+// How long closing a page (or a browser) may take before we give up on it.
 const CLOSE_TIMEOUT_MS = 3_000;
 const REPORT_TIMEZONE = 'Asia/Kolkata';
 const STUB_PATH = '/scripts/careerapi_mock.js';
@@ -140,7 +140,13 @@ async function launch() {
 function getBrowser() {
   if (!browserPromise) {
     const p = launch().then(browser => {
-      browser.on('disconnected', () => { if (browserPromise === p) browserPromise = null; });
+      browser.on('disconnected', () => {
+        // Still the shared browser, so nothing here closed it: Chrome died.
+        if (browserPromise === p) {
+          browserPromise = null;
+          console.error('report browser disconnected unexpectedly');
+        }
+      });
       return browser;
     });
     p.catch(() => { if (browserPromise === p) browserPromise = null; });
@@ -165,7 +171,7 @@ function settlesWithin(p, ms) {
   ]).finally(() => clearTimeout(t));
 }
 
-// Drops browser `p` after a render timed out or its context wouldn't close:
+// Drops browser `p` after a render timed out or its page wouldn't close:
 // a hung page can hang the whole browser (under @sparticuz/chromium's
 // --single-process every page shares one renderer). The next render launches
 // a fresh one. Renders still running on the old browser fail with
@@ -212,7 +218,7 @@ function fakeClock(nowMs) {
 // Resolves to the PDF; any failure or a render over 20 s rejects with
 // 503 report_failed.
 export async function renderReportPdf(data, { now } = {}) {
-  let context = null;
+  let page = null;
   let finished = false;
   let timedOut = false;
   let used = null;   // the browser promise this render runs on, once launched
@@ -225,10 +231,17 @@ export async function renderReportPdf(data, { now } = {}) {
     // A timeout during a slow launch (cold start) leaves the browser alone:
     // the next render can use it.
     used = p;
-    const ctx = await browser.createBrowserContext();
-    if (finished) { await ctx.close().catch(() => { }); throw new Error('timed out'); }
-    context = ctx;
-    const page = await ctx.newPage();
+    // A new page in the browser's default context, not a new browser
+    // context: under @sparticuz/chromium's --single-process, opening a page
+    // in a second context crashes Chrome ("Target.createTarget: Target
+    // closed"; the package's README, "BrowserContext isn't working
+    // properly"). Students still don't share state: the results page keeps
+    // everything per student in sessionStorage, which belongs to the page,
+    // and the stub makes no API calls, so no cookies are set. localStorage
+    // (shared) holds only the theme, which a render never sets.
+    const pg = await browser.newPage();
+    if (finished) { await pg.close().catch(() => { }); throw new Error('timed out'); }
+    page = pg;
     // Timezone and locale overrides are best effort: under
     // @sparticuz/chromium's --single-process every page shares one renderer,
     // and Chrome refuses a second override while another page holds one.
@@ -314,11 +327,11 @@ export async function renderReportPdf(data, { now } = {}) {
     finished = true;
     clearTimeout(timer);
     // After a timeout the page (maybe the browser) is stuck: drop the
-    // browser rather than wait on it. Otherwise close the context, for at
+    // browser rather than wait on it. Otherwise close the page, for at
     // most 3 s.
     if (timedOut) resetBrowser(used, 'render timed out');
-    else if (context && !(await settlesWithin(context.close(), CLOSE_TIMEOUT_MS))) {
-      resetBrowser(used, 'context close timed out');
+    else if (page && !(await settlesWithin(page.close(), CLOSE_TIMEOUT_MS))) {
+      resetBrowser(used, 'page close timed out');
     }
   }
 }

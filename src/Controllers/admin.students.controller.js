@@ -5,6 +5,7 @@ import {
   DeactivateStudentRequest, ReactivateStudentRequest, StudentDetailsRequest,
 } from '../DTO/admin.requests.js';
 import * as students from '../Services/admin.student.service.js';
+import * as reports from '../Services/admin.report.service.js';
 
 export const adminStudentsController = Router();
 const studentId = req => intId(req.params.id, 'student');
@@ -17,6 +18,17 @@ adminStudentsController.get('/', async (req, res) => {
 
 adminStudentsController.get('/:id', async (req, res) => {
   res.json(await students.get(studentId(req)));
+});
+
+// The student's career report PDF, the same one the institution zip holds.
+adminStudentsController.get('/:id/report/pdf', async (req, res) => {
+  const { filename, buffer } = await reports.studentPdf(studentId(req));
+  res.set({
+    'Content-Type': 'application/pdf',
+    'Content-Disposition': `attachment; filename="${filename}"`,
+    'Cache-Control': 'no-store',
+  });
+  res.send(buffer);
 });
 
 adminStudentsController.delete('/:id', async (req, res) => {

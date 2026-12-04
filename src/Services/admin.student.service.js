@@ -6,6 +6,7 @@ import { withTransaction } from '../Database/db.js';
 import * as students from '../Database/student.repository.js';
 import * as studentList from '../Database/studentList.repository.js';
 import * as events from '../Database/studentEvent.repository.js';
+import * as reports from '../Database/report.repository.js';
 import { ApiError } from '../DTO/ApiError.js';
 import { StudentDTO } from '../DTO/StudentDTO.js';
 import { accessFromFacts } from './access.service.js';
@@ -33,8 +34,9 @@ export async function list({ deleted, deactivated = false, pattern }) {
 export async function get(studentId) {
   const row = await students.findForAdmin(studentId);
   if (!row) throw ApiError.notFound('student');
-  const [lists, history, aliases] = await Promise.all([
+  const [lists, history, aliases, hasReport] = await Promise.all([
     studentList.forAccount(studentId), events.listForStudent(studentId), events.aliasesFor(studentId),
+    reports.hasRun(studentId),
   ]);
   const institutes = lists.map(i => ({
     id: i.id, name: i.name, institute_code: i.institute_code, type: i.type, is_deleted: i.is_deleted,
@@ -42,6 +44,8 @@ export async function get(studentId) {
     subscription: i.subscription_ends_at ? { active: i.subscription_active, ends_at: i.subscription_ends_at } : null,
   }));
   return Object.assign(toAdminDTO(row), {
+    // A quiz run to draw the report from (GET /admin/students/:id/report/pdf).
+    has_report: hasReport,
     institutes,
     old_details: aliases.map(a => ({ full_name: a.name, phone_no: a.phone_no, replaced_at: a.created_at })),
     history: history.map(e => ({

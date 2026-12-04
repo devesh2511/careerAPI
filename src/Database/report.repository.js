@@ -48,3 +48,22 @@ export async function findLinkedStudent(instituteId, studentId, db = defaultDb) 
     [instituteId, studentId]);
   return rows[0] || null;
 }
+
+// The account by id alone, for the report on its admin page: any institute
+// or none, deactivated or not. null when there's no such id or it is deleted.
+export async function findStudent(studentId, db = defaultDb) {
+  const { rows } = await db.query(
+    `SELECT m.id, m.name AS full_name, m.username
+       FROM user_metadata m
+      WHERE m.id = $1 AND NOT m.is_deleted`,
+    [studentId]);
+  return rows[0] || null;
+}
+
+// Whether the student has a saved quiz run, so has a report to download.
+export async function hasRun(studentId, db = defaultDb) {
+  const { rows } = await db.query(
+    'SELECT EXISTS (SELECT 1 FROM career_quiz_results WHERE student_id = $1) AS has_run',
+    [studentId]);
+  return rows[0].has_run;
+}

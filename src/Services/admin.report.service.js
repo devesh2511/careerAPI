@@ -30,19 +30,37 @@ export async function roster(instituteId, now = new Date()) {
 }
 
 // What the PDF is drawn from: the student's newest run and the career catalogue.
-export async function reportData(instituteId, studentId) {
-  const student = await reports.findLinkedStudent(instituteId, studentId);
+async function dataFor(student) {
   if (!student) throw ApiError.notFound('student');
-  const row = await quiz.findLatest(studentId);
+  const row = await quiz.findLatest(student.id);
   if (!row) throw ApiError.notFound('report');
   const { careers } = await listCareers();
   return { student, run: new QuizResultDTO(row), careers };
 }
 
-// GET /admin/institution-reports/:id/students/:studentId/pdf: the student's
-// report, named Crackeer-Career-Report-<username>-<IST date>.pdf.
-export async function pdf(instituteId, studentId, now = new Date()) {
-  const data = await reportData(instituteId, studentId);
+// Named Crackeer-Career-Report-<username>-<IST date>.pdf.
+async function render(data, now) {
   const buffer = await renderReportPdf(data);
   return { filename: pdfFilename(data.student.username, reportDate(now)), buffer };
+}
+
+// The student must be on this institute's list.
+export async function reportData(instituteId, studentId) {
+  return dataFor(await reports.findLinkedStudent(instituteId, studentId));
+}
+
+// Any non-deleted student, on an institute's list or not (the student's
+// admin page).
+export async function studentReportData(studentId) {
+  return dataFor(await reports.findStudent(studentId));
+}
+
+// GET /admin/institution-reports/:id/students/:studentId/pdf.
+export async function pdf(instituteId, studentId, now = new Date()) {
+  return render(await reportData(instituteId, studentId), now);
+}
+
+// GET /admin/students/:id/report/pdf.
+export async function studentPdf(studentId, now = new Date()) {
+  return render(await studentReportData(studentId), now);
 }
