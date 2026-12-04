@@ -2,7 +2,9 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "src/server.js": {
-      "includeFiles": "{docs/openapi.yaml,node_modules/swagger-ui-dist/**}"
+      "maxDuration": 60,
+      "memory": 2048,
+      "includeFiles": "{docs/openapi.yaml,node_modules/swagger-ui-dist/**,node_modules/@sparticuz/chromium/bin/**,assets/fonts/**}"
     }
   }
 }

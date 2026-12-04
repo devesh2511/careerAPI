@@ -2,7 +2,7 @@
 //   POST /admin/auth/login   POST /admin/auth/logout   GET /admin/me
 //   POST /admin/auth/forgot-password   POST /admin/auth/reset-password
 //   GET  /admin/overview
-//   /admin/contests/*  /admin/institutes/*  /admin/students/*  /admin/admins/*
+//   /admin/contests/*  /admin/institutes/*  /admin/students/*  /admin/admins/*  /admin/institution-reports/*
 //   /admin/roadmaps    /admin/roadmap?career=
 // Everything but /admin/auth/* needs an admin session.
 import { Router } from 'express';
@@ -17,6 +17,7 @@ import { adminInstitutesController } from './admin.institutes.controller.js';
 import { adminStudentsController } from './admin.students.controller.js';
 import { adminAdminsController } from './admin.admins.controller.js';
 import { adminRoadmapsController } from './admin.roadmaps.controller.js';
+import { adminReportsController } from './admin.reports.controller.js';
 
 export const adminController = Router();
 
@@ -56,5 +57,6 @@ adminController.use('/contests', requireAdmin, adminContestsController);
 adminController.use('/institutes', requireAdmin, adminInstitutesController);
 adminController.use('/students', requireAdmin, adminStudentsController);
 adminController.use('/admins', requireAdmin, adminAdminsController);
+adminController.use('/institution-reports', requireAdmin, adminReportsController);
 // /admin/roadmaps and /admin/roadmap?career= (each route checks the session).
 adminController.use(adminRoadmapsController);

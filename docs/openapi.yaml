@@ -70,6 +70,8 @@ tags:
   - name: Admin · Overview
   - name: Admin · Contests
   - name: Admin · Institutes
+  - name: Admin · Institution reports
+    description: Download an institute's students' career reports as a zip of PDFs.
   - name: Admin · Students
   - name: Admin · Admins
   - name: Admin · Roadmaps
@@ -1580,6 +1582,102 @@ paths:
         '401': { $ref: '#/components/responses/Unauthenticated' }
         '404': { $ref: '#/components/responses/NotFound' }
         '409': { description: '`already_paid` or `duplicate_payment`', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+
+  /admin/institution-reports:
+    get:
+      tags: [Admin · Institution reports]
+      summary: Institutes with student and report counts
+      security: [{ adminSession: [] }]
+      parameters:
+        - { in: query, name: q, description: 'Search name, institute ID or city', schema: { type: string } }
+      responses:
+        '200':
+          description: Institutes that aren't deleted, A–Z
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  institutes:
+                    type: array
+                    items:
+                      type: object
+                      properties:
+                        id: { type: integer }
+                        name: { type: string }
+                        type: { type: string }
+                        institute_code: { type: string }
+                        city: { type: string }
+                        students: { type: integer, description: Students on the list }
+                        with_report: { type: integer, description: 'Accounts on the list that aren''t deleted and have a quiz run, each counted once (the PDFs the zip will hold)' }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+
+  /admin/institution-reports/{id}:
+    parameters:
+      - $ref: '#/components/parameters/InstituteId'
+    get:
+      tags: [Admin · Institution reports]
+      summary: Who gets a report PDF and who doesn't
+      description: Both lists follow the student list order (name, then phone). An account on two rows of the list appears once, from its first row.
+      security: [{ adminSession: [] }]
+      responses:
+        '200':
+          description: The roster
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  institute:
+                    type: object
+                    properties:
+                      id: { type: integer }
+                      name: { type: string }
+                      institute_code: { type: string }
+                  date: { type: string, format: date, description: Today in India, example: '2026-12-04' }
+                  zip_filename: { type: string, example: 'Crackeer-Reports-DPS01-2026-12-04.zip' }
+                  students:
+                    type: array
+                    description: Students that get a PDF
+                    items:
+                      type: object
+                      properties:
+                        student_id: { type: integer, description: The account's id (user_metadata.id) }
+                        username: { type: string }
+                        filename: { type: string, description: 'The PDF''s name in the zip. When two usernames give the same name, each gets -<student_id> before .pdf', example: 'Crackeer-Career-Report-ananya-s-2026-12-04.pdf' }
+                        name: { type: string, description: Name on the student list }
+                        phone: { type: string, description: Phone on the student list }
+                        class: { type: integer, description: The account's class }
+                  missing:
+                    type: array
+                    description: Students without a report, for the "students without a report" CSV
+                    items:
+                      type: object
+                      properties:
+                        name: { type: string }
+                        phone: { type: string }
+                        class: { type: ['integer', 'string'], description: "The account's class, '' when not registered" }
+                        reason: { type: string, enum: [not registered, account deleted, no quiz yet] }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { $ref: '#/components/responses/NotFound' }
+
+  /admin/institution-reports/{id}/students/{studentId}/pdf:
+    parameters:
+      - $ref: '#/components/parameters/InstituteId'
+      - { in: path, name: studentId, required: true, description: The account's id (user_metadata.id), schema: { type: integer, minimum: 1 } }
+    get:
+      tags: [Admin · Institution reports]
+      summary: One student's career report as a PDF
+      security: [{ adminSession: [] }]
+      responses:
+        '200':
+          description: The PDF
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+        '401': { $ref: '#/components/responses/Unauthenticated' }
+        '404': { description: 'Unknown institute, or the student isn''t on its list, is deleted or has no quiz run', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
+        '503': { description: '`report_failed`: the PDF couldn''t be made (render failed or took over 20 s); try again', content: { application/json: { schema: { $ref: '#/components/schemas/Error' } } } }
 
   /admin/students:
     get:
